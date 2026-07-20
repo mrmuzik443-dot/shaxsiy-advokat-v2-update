@@ -27,10 +27,11 @@ void main() {
     await tester.pumpWidget(const ShaxsiyAdvokatApp());
     await tester.pumpAndSettle(const Duration(seconds: 3));
 
-    await tester.enterText(find.byType(TextFormField), firebaseTestPhone);
+    await tester.enterText(find.byType(TextFormField).first, firebaseTestPhone);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Kirish'));
+    // OTP path button (password "Kirish" is a UI placeholder only).
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Continue with SMS OTP'));
     await tester.pumpAndSettle(const Duration(seconds: 8));
 
     await tester.enterText(find.byType(TextField), firebaseTestOtp);

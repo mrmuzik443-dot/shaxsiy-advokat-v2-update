@@ -25,6 +25,9 @@ class AuthRepository {
   final FirestoreUserRepository _userRepository;
   final FirestoreLawyerRepository _lawyerRepository;
 
+  // TODO(security-password): Inject PasswordAuthService here when enabling
+  // Phone + Password login. Do NOT remove Phone Auth / OTP methods below.
+
   bool get isAuthenticated => _auth.currentUser != null;
 
   Future<UserDocument?> findUserByPhone(String phone) async {

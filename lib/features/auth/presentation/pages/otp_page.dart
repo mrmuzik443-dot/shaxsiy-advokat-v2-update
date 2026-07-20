@@ -13,6 +13,7 @@ import 'package:shaxsiy_advokat_v2/features/auth/data/models/phone_verification_
 import 'package:shaxsiy_advokat_v2/features/auth/presentation/navigation/post_auth_navigation.dart';
 import 'package:shaxsiy_advokat_v2/features/lawyers/data/firestore_lawyer_repository.dart';
 import 'package:shaxsiy_advokat_v2/features/lawyers/presentation/pages/lawyer_home_screen.dart';
+import 'package:shaxsiy_advokat_v2/features/auth/presentation/pages/reset_password_page.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/presentation/widgets/otp_pin_input.dart';
 import 'package:shaxsiy_advokat_v2/core/constants/user_roles.dart';
 
@@ -25,6 +26,7 @@ class OtpPage extends StatefulWidget {
     this.role,
     this.userDocumentId,
     this.isRegistration = false,
+    this.isPasswordReset = false,
   });
 
   final String phoneNumber;
@@ -33,6 +35,10 @@ class OtpPage extends StatefulWidget {
   final String? role;
   final String? userDocumentId;
   final bool isRegistration;
+
+  /// When true, after OTP success open [ResetPasswordPage] instead of home.
+  /// Default false — existing login/registration OTP flow is unchanged.
+  final bool isPasswordReset;
 
   static const int countdownSeconds = 60;
 
@@ -58,7 +64,8 @@ class _OtpPageState extends State<OtpPage> {
     AuthFlowLogger.logCurrentUser('otp.initState');
     AuthFlowLogger.log(
       'otp.opened phone=${widget.phoneNumber} role=${widget.role} '
-      'isRegistration=${widget.isRegistration}',
+      'isRegistration=${widget.isRegistration} '
+      'isPasswordReset=${widget.isPasswordReset}',
     );
     unawaited(_sendVerificationCode());
   }
@@ -201,6 +208,11 @@ class _OtpPageState extends State<OtpPage> {
     AuthFlowLogger.log('_finishLogin started mounted=$mounted');
     AuthFlowLogger.logCurrentUser('otp.finishLogin.start');
 
+    if (widget.isPasswordReset) {
+      await _finishPasswordReset();
+      return;
+    }
+
     final isLawyerRegistration =
         widget.isRegistration && widget.role == UserRoles.lawyer;
 
@@ -278,6 +290,27 @@ class _OtpPageState extends State<OtpPage> {
     await _postAuthNavigation.navigate(
       context,
       user: user,
+    );
+  }
+
+  /// Password-reset branch only. Does not affect login/registration OTP.
+  Future<void> _finishPasswordReset() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final userId = uid ?? widget.userDocumentId;
+    if (userId == null || userId.isEmpty) {
+      _showError(
+        const AuthException(
+          'Foydalanuvchi aniqlanmadi. Qayta urinib ko\'ring.',
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ResetPasswordPage(userId: userId),
+      ),
     );
   }
 
@@ -530,10 +563,10 @@ class _OtpPageState extends State<OtpPage> {
   }
 
   Widget _buildTitle() {
-    return const Text(
-      'Tasdiqlash kodi',
+    return Text(
+      widget.isPasswordReset ? 'Parolni tiklash' : 'Tasdiqlash kodi',
       textAlign: TextAlign.center,
-      style: TextStyle(
+      style: const TextStyle(
         color: AppColors.burgundy,
         fontSize: 20,
         fontWeight: FontWeight.bold,
@@ -543,10 +576,12 @@ class _OtpPageState extends State<OtpPage> {
   }
 
   Widget _buildSubtitle() {
-    return const Text(
-      'SMS orqali yuborilgan 6 xonali kodni kiriting.',
+    return Text(
+      widget.isPasswordReset
+          ? 'Parolni yangilash uchun SMS orqali yuborilgan 6 xonali kodni kiriting.'
+          : 'SMS orqali yuborilgan 6 xonali kodni kiriting.',
       textAlign: TextAlign.center,
-      style: TextStyle(
+      style: const TextStyle(
         color: AppColors.subtitle,
         fontSize: 14,
         fontWeight: FontWeight.w400,

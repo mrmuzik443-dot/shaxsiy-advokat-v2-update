@@ -60,6 +60,9 @@ class FirestoreUserRepository {
       final documentId = existing?.id ?? authUid ?? _users.doc().id;
       final isNewUser = existing == null;
 
+      // Password fields are intentionally omitted so merge never wipes
+      // passwordHash / passwordUpdatedAt / lastPasswordChange if present.
+      // TODO(security-password): Password writes belong in PasswordAuthService.
       final data = <String, dynamic>{
         'firstName': firstName.trim(),
         'lastName': lastName.trim(),

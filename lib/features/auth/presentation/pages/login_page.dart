@@ -5,6 +5,7 @@ import 'package:shaxsiy_advokat_v2/core/utils/phone_formatter.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/data/auth_exception.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/data/auth_flow_logger.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/data/auth_repository.dart';
+import 'package:shaxsiy_advokat_v2/features/auth/presentation/pages/forgot_password_page.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/presentation/pages/otp_page.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/presentation/pages/register_page.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -35,22 +36,28 @@ class _LoginPageState extends State<LoginPage> {
 
   final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _obscurePassword = true;
   String? _errorMessage;
 
   @override
   void dispose() {
     _phoneController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> _onLogin() async {
+  /// Existing OTP login path — unchanged behavior.
+  /// Triggered by "Continue with SMS OTP".
+  Future<void> _onContinueWithSmsOtp() async {
     FocusScope.of(context).unfocus();
 
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
+    // Password field is optional for OTP path; clear its validation noise.
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -86,7 +93,8 @@ class _LoginPageState extends State<LoginPage> {
           );
           return;
         }
-        await Navigator.of(context).push(          MaterialPageRoute<void>(
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
             builder: (_) => OtpPage(
               phoneNumber: phoneNumber,
               userDocumentId: user.id,
@@ -146,6 +154,46 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  /// Placeholder only — password authentication is not connected yet.
+  ///
+  /// TODO(security-password): Wire PasswordAuthService.verifyPassword here.
+  Future<void> loginWithPassword() async {
+    FocusScope.of(context).unfocus();
+
+    final phoneError = _validatePhone(_phoneController.text);
+    final passwordError = _validatePasswordPlaceholder(_passwordController.text);
+
+    if (phoneError != null || passwordError != null) {
+      setState(() {
+        _errorMessage = phoneError ?? passwordError;
+      });
+      return;
+    }
+
+    setState(() => _errorMessage = null);
+
+    // UI preparation only — no authentication.
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Parol orqali kirish tez orada yoqiladi. '
+          'Hozircha SMS OTP orqali davom eting.',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _onForgotPasswordTap() {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ForgotPasswordPage(),
+      ),
+    );
+  }
+
   void _navigateToRegister() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -178,6 +226,18 @@ class _LoginPageState extends State<LoginPage> {
     return null;
   }
 
+  /// Placeholder validation only — does not authenticate.
+  String? _validatePasswordPlaceholder(String? value) {
+    final password = value ?? '';
+    if (password.trim().isEmpty) {
+      return 'Parolni kiriting';
+    }
+    if (password.length < 8) {
+      return 'Parol kamida 8 ta belgidan iborat bo\'lishi kerak';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -204,8 +264,32 @@ class _LoginPageState extends State<LoginPage> {
                         _buildSubtitle(),
                         const SizedBox(height: 24),
                         _buildPhoneField(),
+                        const SizedBox(height: 14),
+                        _buildPasswordField(),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _isLoading ? null : _onForgotPasswordTap,
+                            style: TextButton.styleFrom(
+                              foregroundColor: _burgundy,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Forgot Password?',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
                         if (_errorMessage != null) ...[
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           Text(
                             _errorMessage!,
                             textAlign: TextAlign.center,
@@ -216,9 +300,11 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                           ),
                         ],
-                        const SizedBox(height: 20),
-                        _buildLoginButton(),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
+                        _buildPasswordLoginButton(),
+                        const SizedBox(height: 12),
+                        _buildSmsOtpButton(),
+                        const SizedBox(height: 16),
                         _buildRegisterText(),
                         const SizedBox(height: 16),
                         _buildSupportContact(),
@@ -376,16 +462,116 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Widget _buildLoginButton() {
+  Widget _buildPasswordField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Parol',
+          style: TextStyle(
+            color: _burgundy,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          height: 64,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(_borderRadius),
+            border: Border.all(
+              color: _burgundy.withValues(alpha: 0.12),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: TextFormField(
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            // Not required for OTP path — password auth not connected yet.
+            autovalidateMode: AutovalidateMode.disabled,
+            style: const TextStyle(
+              color: _burgundy,
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Parolingizni kiriting',
+              hintStyle: const TextStyle(
+                color: _hintColor,
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 18,
+              ),
+              isDense: true,
+              suffixIcon: IconButton(
+                onPressed: () {
+                  setState(() => _obscurePassword = !_obscurePassword);
+                },
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: _burgundy.withValues(alpha: 0.7),
+                ),
+                tooltip: _obscurePassword ? 'Ko\'rsatish' : 'Yashirish',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPasswordLoginButton() {
     return SizedBox(
       height: 58,
       child: ElevatedButton(
-        onPressed: _isLoading ? null : _onLogin,
+        onPressed: _isLoading ? null : loginWithPassword,
         style: ElevatedButton.styleFrom(
           backgroundColor: _burgundy,
           foregroundColor: Colors.white,
           elevation: 0,
           shadowColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_borderRadius),
+          ),
+        ),
+        child: const Text(
+          'Kirish',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.3,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSmsOtpButton() {
+    return SizedBox(
+      height: 58,
+      child: OutlinedButton(
+        onPressed: _isLoading ? null : _onContinueWithSmsOtp,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _burgundy,
+          side: BorderSide(color: _burgundy.withValues(alpha: 0.35)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(_borderRadius),
           ),
@@ -396,15 +582,15 @@ class _LoginPageState extends State<LoginPage> {
                 height: 22,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: _burgundy,
                 ),
               )
             : const Text(
-                'Kirish',
+                'Continue with SMS OTP',
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 0.3,
+                  letterSpacing: 0.2,
                 ),
               ),
       ),
