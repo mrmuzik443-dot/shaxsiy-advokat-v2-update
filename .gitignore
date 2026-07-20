@@ -1,0 +1,55 @@
+# Cursor / local IDE scratch
+.cursor/
+
+# Local reference / logs
+_android_ref/
+build_log.txt
+
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Google Play release signing secrets — never commit these.
+.env
+/android/key.properties
+*.jks
+*.keystore
+
+# Firebase Admin / service account JSON — never commit these.
+*firebase_adminsdk*.json
+*serviceAccount*.json
+scripts/**/*adminsdk*.json
+scripts/mvp_seed/node_modules/
+# Local Flutter / Kotlin logs
+flutter_*.log
+android/.kotlin/
+android/build/

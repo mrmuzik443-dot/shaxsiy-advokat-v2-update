@@ -1,0 +1,16 @@
+# Copy this file to android/key.properties (same folder) and fill in your
+# real Google Play upload keystore details. android/key.properties is
+# git-ignored — never commit real signing secrets.
+#
+# Generate an upload keystore (one time, then keep it safe forever — losing
+# it means you can never update the app under the same Play Store listing):
+#   keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# storeFile is resolved relative to android/app/, so either place the .jks
+# next to this file (android/upload-keystore.jks) and use "../upload-keystore.jks",
+# or use an absolute path.
+
+storeFile=../upload-keystore.jks
+storePassword=CHANGE_ME
+keyAlias=upload
+keyPassword=CHANGE_ME

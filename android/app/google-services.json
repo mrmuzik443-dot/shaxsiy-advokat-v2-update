@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "46301372386",
+    "project_id": "shaxsiy-advokat-v2",
+    "storage_bucket": "shaxsiy-advokat-v2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:46301372386:android:cebbcfa0f16f48966163bb",
+        "android_client_info": {
+          "package_name": "com.example.shaxsiy_advokat_v2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyClTI4O_O1hUvHK0Xceuya8FL8ejTyHqFQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

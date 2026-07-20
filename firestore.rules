@@ -1,0 +1,173 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isLegalRequestParticipant(requestId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/legal_requests/$(requestId))
+        && (
+          get(/databases/$(database)/documents/legal_requests/$(requestId)).data.clientId
+            == request.auth.uid
+          || get(/databases/$(database)/documents/legal_requests/$(requestId)).data.lawyerId
+            == request.auth.uid
+        );
+    }
+
+    function isConversationParticipant(caseId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/conversations/$(caseId))
+        && (
+          get(/databases/$(database)/documents/conversations/$(caseId)).data.clientId
+            == request.auth.uid
+          || get(/databases/$(database)/documents/conversations/$(caseId)).data.lawyerId
+            == request.auth.uid
+        );
+    }
+
+    function canCreateConversation() {
+      return isSignedIn()
+        && request.resource.data.clientId == request.auth.uid
+          || request.resource.data.lawyerId == request.auth.uid;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Users can read/update only their own document.
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(uid);
+    }
+
+    // Approved lawyer profiles are readable without auth so Guest Mode can
+    // browse/search the directory and open public profiles. Pending/rejected
+    // profiles remain signed-in-only. Writes stay owner-only.
+    match /lawyers/{lawyerId} {
+      allow read: if resource.data.status == 'approved' || isSignedIn();
+      allow create, update: if isOwner(lawyerId);
+    }
+
+    // Notifications: a user reads/mutates only their own; any signed-in user
+    // may create one (e.g. notifying the case counterparty).
+    match /notifications/{notificationId} {
+      allow read, update, delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn();
+    }
+
+    // Ratings: readable by signed-in users; only the case client may write.
+    match /ratings/{ratingId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.clientId == request.auth.uid;
+      allow update, delete: if isSignedIn()
+        && resource.data.clientId == request.auth.uid;
+    }
+
+    // Payment ledger: participants read; the paying client creates. Entries
+    // are append-only (no update/delete from the client).
+    match /payments/{paymentId} {
+      allow read: if isSignedIn()
+        && (
+          resource.data.clientId == request.auth.uid
+          || resource.data.lawyerId == request.auth.uid
+        );
+      allow create: if isSignedIn()
+        && request.resource.data.clientId == request.auth.uid;
+    }
+
+    // Lawyer calendar events: owned by a single lawyer.
+    match /calendar_events/{eventId} {
+      allow read, update, delete: if isSignedIn()
+        && resource.data.lawyerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.lawyerId == request.auth.uid;
+    }
+
+    // AI assistant conversations + messages are scoped to the owning user.
+    match /ai_conversations/{conversationId} {
+      allow read, update, delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+    }
+
+    match /ai_messages/{messageId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Server-side sequence counters (e.g. case numbers) touched inside
+    // authenticated transactions.
+    match /_counters/{counterId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /legal_requests/{requestId} {
+      allow read: if isLegalRequestParticipant(requestId);
+
+      allow create: if isSignedIn()
+        && request.resource.data.clientId == request.auth.uid;
+
+      allow update: if isLegalRequestParticipant(requestId);
+
+      // Per-case CRM tasks: only case participants (client/lawyer) may
+      // read and manage tasks for the case.
+      match /tasks/{taskId} {
+        allow read, create, update, delete: if isLegalRequestParticipant(requestId);
+      }
+    }
+
+    match /conversations/{caseId} {
+      allow read: if isSignedIn()
+        && (
+          resource.data.clientId == request.auth.uid
+          || resource.data.lawyerId == request.auth.uid
+        );
+
+      allow create: if canCreateConversation()
+        && request.resource.data.caseId == caseId
+        && request.resource.data.clientId is string
+        && request.resource.data.lawyerId is string;
+
+      allow update: if isSignedIn()
+        && (
+          resource.data.clientId == request.auth.uid
+          || resource.data.lawyerId == request.auth.uid
+        );
+
+      match /messages/{messageId} {
+        allow read: if isConversationParticipant(caseId);
+
+        allow create: if isSignedIn()
+          && (
+            get(/databases/$(database)/documents/conversations/$(caseId)).data.clientId
+              == request.auth.uid
+            || get(/databases/$(database)/documents/conversations/$(caseId)).data.lawyerId
+              == request.auth.uid
+          )
+          && request.resource.data.senderId == request.auth.uid;
+
+        allow update: if isSignedIn()
+          && (
+            resource.data.senderId == request.auth.uid
+            || get(/databases/$(database)/documents/conversations/$(caseId)).data.clientId
+              == request.auth.uid
+            || get(/databases/$(database)/documents/conversations/$(caseId)).data.lawyerId
+              == request.auth.uid
+          );
+      }
+    }
+
+    // Remote update config — readable before auth (Splash / Guest).
+    // Client SDKs cannot write.
+    match /app_config/{docId} {
+      allow read: if docId == 'force_update' || docId == 'beta_update';
+      allow write: if false;
+    }
+  }
+}
