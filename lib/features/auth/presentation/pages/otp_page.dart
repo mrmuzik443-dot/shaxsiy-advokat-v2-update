@@ -309,7 +309,10 @@ class _OtpPageState extends State<OtpPage> {
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => ResetPasswordPage(userId: userId),
+        builder: (_) => ResetPasswordPage(
+          userId: userId,
+          phone: widget.phoneNumber,
+        ),
       ),
     );
   }

@@ -10,9 +10,13 @@ class ResetPasswordPage extends StatefulWidget {
   const ResetPasswordPage({
     super.key,
     required this.userId,
+    this.phone,
   });
 
   final String userId;
+
+  /// Normalized 9-digit phone used to link Firebase Email/Password.
+  final String? phone;
 
   @override
   State<ResetPasswordPage> createState() => _ResetPasswordPageState();
@@ -58,9 +62,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       await _passwordService.resetPassword(
         userId: widget.userId,
         plainPassword: _passwordController.text,
+        phone: widget.phone,
       );
 
-      // Return to a clean Login session (password login not enabled yet).
+      // Return to Login so the user can sign in with password or OTP.
       await FirebaseAuth.instance.signOut();
 
       if (!mounted) return;

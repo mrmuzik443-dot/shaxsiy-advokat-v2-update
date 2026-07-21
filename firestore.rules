@@ -169,5 +169,12 @@ service cloud.firestore {
       allow read: if docId == 'force_update' || docId == 'beta_update';
       allow write: if false;
     }
+
+    // Password login audit trail (append-only from clients).
+    // Reads restricted; tighten further when admin tooling ships.
+    match /login_audits/{auditId} {
+      allow create: if true;
+      allow read, update, delete: if false;
+    }
   }
 }

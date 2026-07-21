@@ -5,6 +5,10 @@ import 'package:shaxsiy_advokat_v2/core/utils/phone_formatter.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/data/auth_exception.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/data/auth_flow_logger.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/data/auth_repository.dart';
+import 'package:shaxsiy_advokat_v2/features/auth/data/firestore_user_repository.dart';
+import 'package:shaxsiy_advokat_v2/features/auth/password/data/login_audit_logger.dart';
+import 'package:shaxsiy_advokat_v2/features/auth/password/data/password_auth_service.dart';
+import 'package:shaxsiy_advokat_v2/features/auth/presentation/navigation/post_auth_navigation.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/presentation/pages/forgot_password_page.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/presentation/pages/otp_page.dart';
 import 'package:shaxsiy_advokat_v2/features/auth/presentation/pages/register_page.dart';
@@ -32,7 +36,15 @@ class _LoginPageState extends State<LoginPage> {
   static const String _supportPhoneDisplay = '+998 93 558 25 29';
   static const String _supportPhoneUri = 'tel:+998935582529';
 
+  static const String _wrongPasswordMessage = 'Парол нотўғри.';
+  static const String _noPasswordMessage =
+      'Бу аккаунт учун ҳали парол ўрнатилмаган. SMS OTP орқали киринг.';
+
   final _authRepository = AuthRepository();
+  final _userRepository = FirestoreUserRepository();
+  final _passwordService = PasswordAuthService();
+  final _auditLogger = LoginAuditLogger();
+  final _postAuthNavigation = PostAuthNavigation();
 
   final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
@@ -154,9 +166,7 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  /// Placeholder only — password authentication is not connected yet.
-  ///
-  /// TODO(security-password): Wire PasswordAuthService.verifyPassword here.
+  /// Password login: find user → verify hash → Firebase Auth → Home.
   Future<void> loginWithPassword() async {
     FocusScope.of(context).unfocus();
 
@@ -170,19 +180,107 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    setState(() => _errorMessage = null);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
-    // UI preparation only — no authentication.
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Parol orqali kirish tez orada yoqiladi. '
-          'Hozircha SMS OTP orqali davom eting.',
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    final phone = PhoneFormatter.normalize(_phoneController.text);
+    final plainPassword = _passwordController.text;
+
+    try {
+      final user = await _userRepository.findByPhone(phone);
+      if (!mounted) return;
+
+      if (user == null) {
+        await _auditLogger.passwordLoginFailed(phone: phone);
+        setState(() {
+          _errorMessage = _noPasswordMessage;
+        });
+        return;
+      }
+
+      final hasPassword = await _passwordService.hasPasswordConfigured(
+        userId: user.id,
+      );
+      if (!mounted) return;
+
+      if (!hasPassword) {
+        await _auditLogger.passwordNotConfigured(
+          phone: phone,
+          userId: user.id,
+        );
+        setState(() {
+          _errorMessage = _noPasswordMessage;
+        });
+        return;
+      }
+
+      final passwordOk = await _passwordService.verifyPassword(
+        userId: user.id,
+        plainPassword: plainPassword,
+      );
+      if (!mounted) return;
+
+      if (!passwordOk) {
+        await _auditLogger.passwordLoginFailed(
+          phone: phone,
+          userId: user.id,
+        );
+        setState(() {
+          _errorMessage = _wrongPasswordMessage;
+        });
+        return;
+      }
+
+      // Hash verified — establish Firebase Auth session (email linked at reset).
+      await _passwordService.signInWithPhonePassword(
+        normalizedPhone: phone,
+        plainPassword: plainPassword,
+      );
+
+      await _userRepository.updateLastLogin(
+        phone: phone,
+        userDocumentId: user.id,
+      );
+
+      await _auditLogger.passwordLoginSuccess(
+        phone: phone,
+        userId: user.id,
+      );
+
+      if (!mounted) return;
+      await _postAuthNavigation.navigate(context, user: user);
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      await _auditLogger.passwordLoginFailed(phone: phone);
+      setState(() {
+        final code = error.firebaseCode ?? '';
+        if (code == 'wrong-password' ||
+            code == 'invalid-credential' ||
+            code == 'user-not-found' ||
+            code == 'INVALID_LOGIN_CREDENTIALS') {
+          // Hash may be valid but Firebase Email/Password not linked yet.
+          _errorMessage =
+              '$_wrongPasswordMessage Forgot Password orqali parolni '
+              'qayta o\'rnating.';
+        } else {
+          _errorMessage = error.message;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      await _auditLogger.passwordLoginFailed(phone: phone);
+      setState(() {
+        _errorMessage = 'Kirishda xatolik yuz berdi. Qayta urinib ko\'ring.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   void _onForgotPasswordTap() {
@@ -552,14 +650,23 @@ class _LoginPageState extends State<LoginPage> {
             borderRadius: BorderRadius.circular(_borderRadius),
           ),
         ),
-        child: const Text(
-          'Kirish',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
-          ),
-        ),
+        child: _isLoading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Text(
+                'Kirish',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
+                ),
+              ),
       ),
     );
   }
